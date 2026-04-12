@@ -110,6 +110,20 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             return String.valueOf(profile.getLevel(job));
         }
 
+        // --- NEW: Total Income including Loyalty/Tenure Bonus ---
+        if (p.startsWith("income_total_")) {
+            String job = p.replace("income_total_", "");
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0.00";
+            int level = profile.getLevel(job);
+            double baseIncome = config.getIncome(level);
+            double bonusPct = profile.getTenureBonusPercent(job);
+
+            // Calculate final payout: base + (base * bonus%)
+            double totalIncome = baseIncome + (baseIncome * (bonusPct / 100.0));
+            return fmt2(totalIncome);
+        }
+
         if (p.startsWith("income_")) {
             String job = p.replace("income_", "");
             var config = plugin.getJobConfigManager().getJob(job);
