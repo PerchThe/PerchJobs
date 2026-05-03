@@ -31,6 +31,9 @@ public class Jobs extends JavaPlugin {
     private EconomyUtil economyUtil;
     private FileConfiguration messagesConfig;
 
+    // Store the expansion instance so we can unregister it later
+    private PerchJobsExpansion papiExpansion;
+
     @Override
     public void onEnable() {
         instance = this;
@@ -46,7 +49,8 @@ public class Jobs extends JavaPlugin {
         this.jobManager = new JobManager(this);
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            new PerchJobsExpansion(this).register();
+            papiExpansion = new PerchJobsExpansion(this);
+            papiExpansion.register();
         }
 
         JobsCommand cmdExecutor = new JobsCommand(this);
@@ -71,6 +75,11 @@ public class Jobs extends JavaPlugin {
             jobManager.shutdown();
         }
         if (dataSource != null) dataSource.close();
+
+        // Unregister the PAPI expansion so Plugman reloads work cleanly
+        if (papiExpansion != null) {
+            papiExpansion.unregister();
+        }
     }
 
     public void loadMessages() {
