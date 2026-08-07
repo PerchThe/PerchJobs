@@ -142,6 +142,20 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             return fmt2(income);
         }
 
+        // NEW BLOCK: Calculates Base Income + Tenure Bonus for a specific job
+        if (p.startsWith("totalincome_")) {
+            String job = p.replace("totalincome_", "");
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0.00";
+
+            int level = profile.getLevel(job);
+            double baseIncome = config.getIncome(level);
+            double bonusPercent = profile.getTenureBonusPercent(job);
+
+            double totalIncome = baseIncome + (baseIncome * (bonusPercent / 100.0));
+            return fmt2(totalIncome);
+        }
+
         if (p.startsWith("xp_total_")) {
             String job = p.replace("xp_total_", "");
             var config = plugin.getJobConfigManager().getJob(job);
