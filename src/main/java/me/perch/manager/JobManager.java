@@ -359,6 +359,9 @@ public class JobManager implements Listener {
         int newLevelVal;
         String displayName = cfg.getDisplayName();
 
+        final double finalCurrentXp;
+        final long finalReqXp;
+
         synchronized (profile) {
             double gainedXp = cfg.getXpPerAction() * amount;
             profile.addXp(jobId, gainedXp);
@@ -376,9 +379,10 @@ public class JobManager implements Listener {
                 profile.setLevel(jobId, newLevelVal);
                 profile.setXp(jobId, profile.getXp(jobId) - req);
             }
-        }
 
-        if (moneyToPay <= 0 && !leveled) return;
+            finalCurrentXp = profile.getXp(jobId);
+            finalReqXp = cfg.getRequiredXp(newLevelVal);
+        }
 
         final int finalNewLevel = newLevelVal;
 
@@ -392,6 +396,10 @@ public class JobManager implements Listener {
                             .replace("%job%", displayName)
                             .replace("%level%", String.valueOf(finalNewLevel));
                     plugin.getMessageUtil().sendMessage(p, msg);
+                }
+
+                if (finalReqXp > 0) {
+                    plugin.getBossBarManager().showProgression(p, jobId, finalNewLevel, finalCurrentXp, finalReqXp);
                 }
             }
         });
