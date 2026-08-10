@@ -3,8 +3,6 @@ package me.perch;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import me.perch.hooks.PerchJobsExpansion;
-import me.perch.manager.BossBarListener;
-import me.perch.manager.BossBarManager;
 import me.perch.manager.DebugManager;
 import me.perch.manager.JobConfigManager;
 import me.perch.manager.JobManager;
@@ -29,7 +27,6 @@ public class Jobs extends JavaPlugin {
     private JobConfigManager jobConfigManager;
     private LeaderboardManager leaderboardManager;
     private DebugManager debugManager;
-    private BossBarManager bossBarManager;
     private MessageUtil messageUtil;
     private EconomyUtil economyUtil;
     private FileConfiguration messagesConfig;
@@ -49,11 +46,7 @@ public class Jobs extends JavaPlugin {
         this.jobConfigManager = new JobConfigManager(this);
         this.leaderboardManager = new LeaderboardManager(this);
         this.debugManager = new DebugManager(this);
-        this.bossBarManager = new BossBarManager(this);
         this.jobManager = new JobManager(this);
-
-        // Register event listeners
-        getServer().getPluginManager().registerEvents(new BossBarListener(this), this);
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             papiExpansion = new PerchJobsExpansion(this);
@@ -132,7 +125,6 @@ public class Jobs extends JavaPlugin {
     public JobConfigManager getJobConfigManager() { return jobConfigManager; }
     public LeaderboardManager getLeaderboardManager() { return leaderboardManager; }
     public DebugManager getDebugManager() { return debugManager; }
-    public BossBarManager getBossBarManager() { return bossBarManager; }
     public MessageUtil getMessageUtil() { return messageUtil; }
     public EconomyUtil getEconomyUtil() { return economyUtil; }
     public FileConfiguration getMessagesConfig() { return messagesConfig; }

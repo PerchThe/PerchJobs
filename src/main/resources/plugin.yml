@@ -28,10 +28,6 @@ permissions:
   perchjobs.info:
     description: Allows checking job status.
     default: true
-  perchjobs.bossbar:
-    description: Allows for enabling and disabling of the XP Bar.
-    default: false
-
 
 commands:
   jobs:
