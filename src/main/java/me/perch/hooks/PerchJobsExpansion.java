@@ -12,10 +12,15 @@ import java.util.stream.Collectors;
 public class PerchJobsExpansion extends PlaceholderExpansion {
 
     private final Jobs plugin;
+    private final String identifier;
 
-    public PerchJobsExpansion(Jobs plugin) { this.plugin = plugin; }
-    @Override public @NotNull String getIdentifier() { return "perchjobs"; }
-    @Override public @NotNull String getAuthor() { return "Perch"; }
+    public PerchJobsExpansion(Jobs plugin) { this(plugin, "perchjobs"); }
+    public PerchJobsExpansion(Jobs plugin, String identifier) {
+        this.plugin = plugin;
+        this.identifier = identifier;
+    }
+    @Override public @NotNull String getIdentifier() { return identifier; }
+    @Override public @NotNull String getAuthor() { return "Evergreen"; }
     @Override public @NotNull String getVersion() { return plugin.getDescription().getVersion(); }
     @Override public boolean persist() { return true; }
 

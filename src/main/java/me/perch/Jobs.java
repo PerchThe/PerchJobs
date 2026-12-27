@@ -31,12 +31,72 @@ public class Jobs extends JavaPlugin {
     private EconomyUtil economyUtil;
     private FileConfiguration messagesConfig;
 
-    // Store the expansion instance so we can unregister it later
-    private PerchJobsExpansion papiExpansion;
+    // Store the expansion instances so we can unregister them cleanly on disable
+    private PerchJobsExpansion perchPapiExpansion;
+    private PerchJobsExpansion evergreenPapiExpansion;
+
+    private void migrateLegacyDataFolder(String legacyName) {
+        File oldDir = new File(getDataFolder().getParentFile(), legacyName);
+        File newDir = getDataFolder();
+        if (!oldDir.isDirectory()) return;
+        if (!newDir.exists()) newDir.mkdirs();
+
+        int copied = 0;
+        // Migrate SQLite database files atomically ONLY when EvergreenJobs/jobs.db does not yet exist
+        File oldDb = new File(oldDir, "jobs.db");
+        File newDb = new File(newDir, "jobs.db");
+        if (oldDb.isFile() && !newDb.exists()) {
+            try {
+                File tmpDb = new File(newDir, "jobs.db.migrating");
+                java.nio.file.Files.copy(oldDb.toPath(), tmpDb.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                File oldWal = new File(oldDir, "jobs.db-wal");
+                File newWal = new File(newDir, "jobs.db-wal");
+                if (oldWal.isFile() && oldWal.length() > 0 && !newWal.exists()) {
+                    java.nio.file.Files.copy(oldWal.toPath(), newWal.toPath());
+                    copied++;
+                }
+                try {
+                    java.nio.file.Files.move(tmpDb.toPath(), newDb.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                    java.nio.file.Files.move(tmpDb.toPath(), newDb.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                copied++;
+                getLogger().info("Migrated SQLite database jobs.db (" + newDb.length() + " bytes) from " + legacyName + " to " + getName() + ".");
+            } catch (java.io.IOException e) {
+                getLogger().severe("Failed migrating jobs.db from " + legacyName + ": " + e.getMessage());
+            }
+        }
+
+        // Copy all remaining configs / job YAMLs if missing (never overwriting existing files or touching jobs.db*)
+        try (java.util.stream.Stream<java.nio.file.Path> stream = java.nio.file.Files.walk(oldDir.toPath())) {
+            for (java.nio.file.Path src : stream.toList()) {
+                java.nio.file.Path rel = oldDir.toPath().relativize(src);
+                if (rel.toString().isEmpty()) continue;
+                String name = src.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (name.startsWith("jobs.db")) continue;
+                if (name.endsWith(".tar.gz") || name.endsWith(".zip")) continue;
+                java.nio.file.Path dst = newDir.toPath().resolve(rel);
+                if (java.nio.file.Files.isDirectory(src)) {
+                    if (!java.nio.file.Files.exists(dst)) java.nio.file.Files.createDirectories(dst);
+                } else if (!java.nio.file.Files.exists(dst)) {
+                    if (dst.getParent() != null) java.nio.file.Files.createDirectories(dst.getParent());
+                    java.nio.file.Files.copy(src, dst);
+                    copied++;
+                }
+            }
+        } catch (java.io.IOException e) {
+            getLogger().warning("Failed migrating data from " + legacyName + ": " + e.getMessage());
+        }
+
+        if (copied > 0) {
+            getLogger().info("Migrated " + copied + " file(s) from " + legacyName + " to " + getName() + ".");
+        }
+    }
 
     @Override
     public void onEnable() {
         instance = this;
+        migrateLegacyDataFolder("PerchJobs");
         saveDefaultConfig();
         loadMessages();
         initDatabase();
@@ -49,8 +109,10 @@ public class Jobs extends JavaPlugin {
         this.jobManager = new JobManager(this);
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            papiExpansion = new PerchJobsExpansion(this);
-            papiExpansion.register();
+            perchPapiExpansion = new PerchJobsExpansion(this, "perchjobs");
+            perchPapiExpansion.register();
+            evergreenPapiExpansion = new PerchJobsExpansion(this, "evergreenjobs");
+            evergreenPapiExpansion.register();
         }
 
         JobsCommand cmdExecutor = new JobsCommand(this);
@@ -60,9 +122,9 @@ public class Jobs extends JavaPlugin {
             getCommand("jobs").setTabCompleter(cmdExecutor);
         }
 
-        if (getCommand("perchjobs") != null) {
-            getCommand("perchjobs").setExecutor(cmdExecutor);
-            getCommand("perchjobs").setTabCompleter(cmdExecutor);
+        if (getCommand("evergreenjobs") != null) {
+            getCommand("evergreenjobs").setExecutor(cmdExecutor);
+            getCommand("evergreenjobs").setTabCompleter(cmdExecutor);
         }
 
         long interval = getConfig().getLong("auto-save-interval", 12000L);
@@ -76,9 +138,12 @@ public class Jobs extends JavaPlugin {
         }
         if (dataSource != null) dataSource.close();
 
-        // Unregister the PAPI expansion so Plugman reloads work cleanly
-        if (papiExpansion != null) {
-            papiExpansion.unregister();
+        // Unregister both PAPI expansions so reloads work cleanly
+        if (perchPapiExpansion != null) {
+            perchPapiExpansion.unregister();
+        }
+        if (evergreenPapiExpansion != null) {
+            evergreenPapiExpansion.unregister();
         }
     }
 

@@ -141,7 +141,7 @@ public class JobsCommand implements CommandExecutor, TabCompleter {
                 String jobRaw = args[1].toLowerCase(Locale.ROOT);
                 String jobDisplay = capitalize(jobRaw);
 
-                if (!player.hasPermission("perchjobs.join." + jobRaw) && !player.hasPermission("perchjobs.join.*")) {
+                if (!player.hasPermission("perchjobs.join." + jobRaw) && !player.hasPermission("evergreenjobs.join." + jobRaw) && !player.hasPermission("perchjobs.join.*")) {
                     sendMsg(player, "command.no-permission");
                     return true;
                 }
@@ -261,7 +261,7 @@ public class JobsCommand implements CommandExecutor, TabCompleter {
 
                         if (currentCount < limit) {
                             plugin.getJobConfigManager().getAllJobIds().forEach(job -> {
-                                if (!profile.isJoined(job) && (player.hasPermission("perchjobs.join." + job) || player.hasPermission("perchjobs.join.*"))) {
+                                if (!profile.isJoined(job) && (player.hasPermission("perchjobs.join." + job) || player.hasPermission("evergreenjobs.join." + job) || player.hasPermission("perchjobs.join.*"))) {
                                     suggestions.add(job);
                                 }
                             });

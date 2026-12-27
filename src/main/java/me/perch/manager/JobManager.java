@@ -98,7 +98,7 @@ public class JobManager implements Listener {
 
     public int getPlayerJobLimit(Player p) {
         for (int i = 20; i >= 1; i--) {
-            if (p.hasPermission("perchjobs.limit." + i)) return i;
+            if (p.hasPermission("perchjobs.limit." + i) || p.hasPermission("evergreenjobs.limit." + i)) return i;
         }
         return plugin.getConfig().getInt("jobs.limit", 2);
     }
