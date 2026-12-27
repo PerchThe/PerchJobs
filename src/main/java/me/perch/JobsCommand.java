@@ -115,7 +115,7 @@ public class JobsCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 0) {
-            sendUsage(player);
+            player.performCommand("jobss");
             return true;
         }
 
