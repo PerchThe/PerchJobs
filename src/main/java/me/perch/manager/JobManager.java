@@ -162,7 +162,8 @@ public class JobManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent e) {
-        UUID uuid = e.getPlayer().getUniqueId();
+        Player player = e.getPlayer();
+        UUID uuid = player.getUniqueId();
         Material mat = e.getBlock().getType();
 
         JobProfile profile = activeProfiles.get(uuid);
@@ -171,6 +172,16 @@ public class JobManager implements Listener {
         var jcm = plugin.getJobConfigManager();
         if (jcm.isWhitelistedFor("farmer", mat) || jcm.isWhitelistedFor("lumberjack", mat) || jcm.isWhitelistedFor("miner", mat)) {
             placedBlockTracker.record(e.getBlock());
+        }
+
+        if (player.isInsideVehicle()) return;
+
+        // Prevent tilling dirt/pathing grass with hoes or shovels from paying Builder
+        Material handMat = e.getItemInHand() != null ? e.getItemInHand().getType() : Material.AIR;
+        String handName = handMat.name();
+        if (mat == Material.FARMLAND || mat == Material.DIRT_PATH
+                || handName.endsWith("_HOE") || handName.endsWith("_SHOVEL")) {
+            return;
         }
 
         var cfg = jcm.getJob("builder");
@@ -234,6 +245,8 @@ public class JobManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent e) {
+        if (e.getPlayer().isInsideVehicle()) return;
+
         Block block = e.getBlock();
         UUID uuid = e.getPlayer().getUniqueId();
         Material mat = block.getType();
