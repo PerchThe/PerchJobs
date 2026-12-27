@@ -123,9 +123,27 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
 
         if (profile == null) return "";
 
+        if (p.startsWith("bonus_income_")) {
+            String job = p.substring("bonus_income_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0.00";
+            int level = profile.getLevel(job);
+            double base = config.getIncome(level);
+            double mult = profile.getTenureMultiplier(job);
+            return fmt2(Math.max(0.0, base * (mult - 1.0)));
+        }
+
         if (p.startsWith("bonus_")) {
             String job = p.substring("bonus_".length());
             return fmt1(profile.getTenureBonusPercent(job));
+        }
+
+        if (p.startsWith("totalincome_")) {
+            String job = p.substring("totalincome_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0.00";
+            int level = profile.getLevel(job);
+            return fmt2(config.getIncome(level) * profile.getTenureMultiplier(job));
         }
 
         if (p.startsWith("level_")) {

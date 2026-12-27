@@ -381,6 +381,9 @@ public class JobManager implements Listener {
         if (moneyToPay <= 0 && !leveled) return;
 
         final int finalNewLevel = newLevelVal;
+        final double finalNewBaseIncome = leveled ? cfg.getIncome(finalNewLevel) : 0.0;
+        final double finalTenureMult = leveled ? profile.getTenureMultiplier(jobId) : 1.0;
+        final double finalBonusPct = leveled ? profile.getTenureBonusPercent(jobId) : 0.0;
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player p = Bukkit.getPlayer(uuid);
@@ -391,7 +394,13 @@ public class JobManager implements Listener {
                     String msg = plugin.getMessagesConfig().getString("level-up", "Level Up!")
                             .replace("%job%", displayName)
                             .replace("%level%", String.valueOf(finalNewLevel));
-                    plugin.getMessageUtil().sendMessage(p, msg);
+                    double totalPay = finalNewBaseIncome * finalTenureMult;
+                    String hoverStr = String.format(java.util.Locale.US,
+                            "&#48ab76New Pay Rate: &f$%.2f &7per action\n&#7db597Base: &f$%.2f &8| &#7db597Loyalty: &a+%.1f%%",
+                            totalPay, finalNewBaseIncome, finalBonusPct);
+                    net.kyori.adventure.text.Component comp = plugin.getMessageUtil().parse(msg)
+                            .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(plugin.getMessageUtil().parse(hoverStr)));
+                    p.sendMessage(comp);
                 }
             }
         });
