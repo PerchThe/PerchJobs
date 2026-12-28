@@ -82,8 +82,8 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             long total = 0;
             for (String rawJob : plugin.getJobConfigManager().getAllJobIds()) {
                 String lowerJob = rawJob.toLowerCase(Locale.ROOT);
-                int level = profile.getLevel(lowerJob);
-                if (level == 0) level = profile.getLevel(rawJob);
+                if (!profile.isJoined(lowerJob) && !profile.isJoined(rawJob)) continue;
+                int level = profile.isJoined(lowerJob) ? profile.getLevel(lowerJob) : profile.getLevel(rawJob);
                 total += level;
             }
             return fmt0(total);
@@ -95,14 +95,13 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
 
             for (String rawJob : plugin.getJobConfigManager().getAllJobIds()) {
                 String lowerJob = rawJob.toLowerCase(Locale.ROOT);
+                if (!profile.isJoined(lowerJob) && !profile.isJoined(rawJob)) continue;
 
                 var config = plugin.getJobConfigManager().getJob(lowerJob);
                 if (config == null) config = plugin.getJobConfigManager().getJob(rawJob);
 
                 if (config != null) {
-                    int level = profile.getLevel(lowerJob);
-                    if (level == 0) level = profile.getLevel(rawJob);
-
+                    int level = profile.isJoined(lowerJob) ? profile.getLevel(lowerJob) : profile.getLevel(rawJob);
                     totalIncome += config.getIncome(level);
                 }
             }
@@ -163,20 +162,6 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             int level = profile.getLevel(job);
             double income = config.getIncome(level);
             return fmt2(income);
-        }
-
-        // NEW BLOCK: Calculates Base Income + Tenure Bonus for a specific job
-        if (p.startsWith("totalincome_")) {
-            String job = p.replace("totalincome_", "");
-            var config = plugin.getJobConfigManager().getJob(job);
-            if (config == null) return "0.00";
-
-            int level = profile.getLevel(job);
-            double baseIncome = config.getIncome(level);
-            double bonusPercent = profile.getTenureBonusPercent(job);
-
-            double totalIncome = baseIncome + (baseIncome * (bonusPercent / 100.0));
-            return fmt2(totalIncome);
         }
 
         if (p.startsWith("xp_total_")) {

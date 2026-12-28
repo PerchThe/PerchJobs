@@ -29,36 +29,66 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public class JobManager implements Listener {
 
     private final Jobs plugin;
     private final Map<UUID, JobProfile> activeProfiles = new ConcurrentHashMap<>();
+    private final Set<UUID> onlineUuids = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, CompletableFuture<Void>> pendingIo = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, StrictRateLimiter>> rateLimiters = new ConcurrentHashMap<>();
-    private final PlacedBlockTracker placedBlockTracker = new PlacedBlockTracker(3000L);
+    private final PlacedBlockTracker placedBlockTracker;
     private final PlacedBlockTracker builderCooldownTracker = new PlacedBlockTracker(3000L);
 
     public JobManager(Jobs plugin) {
         this.plugin = plugin;
+        long placedTtlMs = Math.max(30L, plugin.getConfig().getLong("placed-block-ttl-seconds", 600L)) * 1000L;
+        this.placedBlockTracker = new PlacedBlockTracker(placedTtlMs);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, () -> {
             placedBlockTracker.cleanup();
             builderCooldownTracker.cleanup();
         }, 100L, 100L);
-        for (Player p : Bukkit.getOnlinePlayers()) loadProfile(p.getUniqueId());
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            onlineUuids.add(p.getUniqueId());
+            loadProfile(p.getUniqueId());
+        }
+    }
+
+    private CompletableFuture<Void> enqueueIo(UUID uuid, Runnable task) {
+        final CompletableFuture<Void>[] created = new CompletableFuture[1];
+        CompletableFuture<Void> next = pendingIo.compute(uuid, (k, prev) -> {
+            CompletableFuture<Void> chain = (prev == null)
+                    ? CompletableFuture.runAsync(task)
+                    : prev.handle((v, ex) -> null).thenRunAsync(task);
+            created[0] = chain;
+            return chain;
+        });
+        next.whenComplete((v, ex) -> pendingIo.remove(uuid, created[0]));
+        return next;
     }
 
     public void loadProfile(UUID uuid) {
-        CompletableFuture.runAsync(() -> {
+        enqueueIo(uuid, () -> {
+            if (!onlineUuids.contains(uuid)) return;
             try (Connection conn = plugin.getDataSource().getConnection();
                  PreparedStatement ps = conn.prepareStatement("SELECT data FROM job_data WHERE uuid=?")) {
                 ps.setString(1, uuid.toString());
-                ResultSet rs = ps.executeQuery();
-                JobProfile profile = rs.next() ? JobProfile.deserialize(rs.getString("data")) : new JobProfile();
-                activeProfiles.put(uuid, profile);
+                try (ResultSet rs = ps.executeQuery()) {
+                    JobProfile profile = rs.next() ? JobProfile.deserialize(rs.getString("data")) : new JobProfile();
+                    if (onlineUuids.contains(uuid)) {
+                        activeProfiles.put(uuid, profile);
+                        // Re-check after put in case onQuit raced concurrently
+                        if (!onlineUuids.contains(uuid)) {
+                            activeProfiles.remove(uuid, profile);
+                        }
+                    }
+                }
             } catch (Exception ex) {
                 ex.printStackTrace();
             }
@@ -67,12 +97,15 @@ public class JobManager implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
-        loadProfile(e.getPlayer().getUniqueId());
+        UUID uuid = e.getPlayer().getUniqueId();
+        onlineUuids.add(uuid);
+        loadProfile(uuid);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         UUID uuid = e.getPlayer().getUniqueId();
+        onlineUuids.remove(uuid);
         JobProfile profile = activeProfiles.remove(uuid);
         if (profile != null && profile.isDirty()) saveProfileAsync(uuid, profile);
         rateLimiters.remove(uuid);
@@ -85,15 +118,28 @@ public class JobManager implements Listener {
     }
 
     public void shutdown() {
+        // Wait for all in-flight per-UUID async loads/saves before final sync flush
+        CompletableFuture<?>[] inFlight = pendingIo.values().toArray(new CompletableFuture[0]);
+        if (inFlight.length > 0) {
+            try {
+                CompletableFuture.allOf(inFlight).get(10, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Timed out waiting for async job saves on shutdown: " + e.getMessage());
+            }
+        }
+
         activeProfiles.forEach((uuid, profile) -> {
             if (profile.isDirty()) {
                 try {
                     saveProfileSync(uuid, profile);
                 } catch (Exception e) {
-                    if (!e.getMessage().contains("SQLITE_READONLY_DBMOVED")) e.printStackTrace();
+                    String msg = e.getMessage();
+                    if (msg == null || !msg.contains("SQLITE_READONLY_DBMOVED")) e.printStackTrace();
                 }
             }
         });
+        activeProfiles.clear();
+        onlineUuids.clear();
     }
 
     public int getPlayerJobLimit(Player p) {
@@ -104,7 +150,14 @@ public class JobManager implements Listener {
     }
 
     private void saveProfileAsync(UUID uuid, JobProfile profile) {
-        CompletableFuture.runAsync(() -> saveProfileSync(uuid, profile));
+        enqueueIo(uuid, () -> {
+            try {
+                saveProfileSync(uuid, profile);
+            } catch (Exception e) {
+                String msg = e.getMessage();
+                if (msg == null || !msg.contains("SQLITE_READONLY_DBMOVED")) e.printStackTrace();
+            }
+        });
     }
 
     private void saveProfileSync(UUID uuid, JobProfile profile) {
@@ -170,7 +223,10 @@ public class JobManager implements Listener {
         if (profile == null) return;
 
         var jcm = plugin.getJobConfigManager();
-        if (jcm.isWhitelistedFor("farmer", mat) || jcm.isWhitelistedFor("lumberjack", mat) || jcm.isWhitelistedFor("miner", mat)) {
+        if (jcm.isWhitelistedFor("farmer", mat)
+                || (mat == Material.BAMBOO_SAPLING && jcm.isWhitelistedFor("farmer", Material.BAMBOO))
+                || jcm.isWhitelistedFor("lumberjack", mat)
+                || jcm.isWhitelistedFor("miner", mat)) {
             placedBlockTracker.record(e.getBlock());
         }
 
@@ -191,6 +247,7 @@ public class JobManager implements Listener {
         plugin.getDebugManager().recordAttempt(uuid, "builder", 1.0);
 
         if (!cfg.isValidBlock(mat)) return;
+        if (handMat != Material.AIR && cfg.getBlacklist().contains(handMat)) return;
         if (!tryRateLimit(uuid, "builder", cfg.getMaxActionsPerSecond())) return;
 
         boolean blocked = builderCooldownTracker.isRecent(e.getBlock());
@@ -204,6 +261,7 @@ public class JobManager implements Listener {
     public void onBerryHarvest(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
         if (!e.getAction().isRightClick()) return;
+        if (e.getPlayer().isInsideVehicle()) return;
 
         Block clicked = e.getClickedBlock();
         if (clicked == null) return;
@@ -262,15 +320,19 @@ public class JobManager implements Listener {
         ItemStack hand = e.getPlayer().getInventory().getItemInMainHand();
         Material toolType = hand.getType();
 
-        int extraBlocks = 0;
-        if (mat == Material.SUGAR_CANE || mat == Material.BAMBOO || mat == Material.CACTUS) {
+        boolean isColumnCrop = (mat == Material.SUGAR_CANE || mat == Material.BAMBOO || mat == Material.CACTUS);
+        int totalColumnBlocks = 1;
+        int validNaturalColumnBlocks = placedBlockTracker.isRecent(block) ? 0 : 1;
+        if (isColumnCrop) {
             Block above = block.getRelative(BlockFace.UP);
             while (above.getType() == mat) {
-                extraBlocks++;
+                totalColumnBlocks++;
+                if (!placedBlockTracker.isRecent(above) && !builderCooldownTracker.isRecent(above)) {
+                    validNaturalColumnBlocks++;
+                }
                 above = above.getRelative(BlockFace.UP);
             }
         }
-        final int finalExtra = extraBlocks;
 
         List<JobAction> actions = new ArrayList<>();
 
@@ -287,8 +349,14 @@ public class JobManager implements Listener {
             if (!tryRateLimit(uuid, jobId, cfg.getMaxActionsPerSecond())) continue;
 
             boolean applyRecentPlaced = jobId.equals("farmer") || jobId.equals("lumberjack") || jobId.equals("miner");
+            int blocksToPay = isColumnCrop ? totalColumnBlocks : 1;
             if (applyRecentPlaced && plugin.getJobConfigManager().isWhitelistedFor(jobId, mat)) {
-                if (placedBlockTracker.isRecent(block)) continue;
+                if (isColumnCrop) {
+                    if (validNaturalColumnBlocks <= 0) continue;
+                    blocksToPay = validNaturalColumnBlocks;
+                } else {
+                    if (placedBlockTracker.isRecent(block)) continue;
+                }
             }
 
             if (jobId.equals("farmer")) {
@@ -311,7 +379,7 @@ public class JobManager implements Listener {
             double totalAmount = 1.0;
             double currentBlockValue = 1.0;
 
-            for (int i = 0; i < finalExtra; i++) {
+            for (int i = 1; i < blocksToPay; i++) {
                 currentBlockValue *= decay;
                 totalAmount += currentBlockValue;
             }
@@ -330,6 +398,7 @@ public class JobManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFish(PlayerFishEvent e) {
+        if (e.getPlayer().isInsideVehicle()) return;
         if (e.getState() != PlayerFishEvent.State.CAUGHT_FISH) return;
         if (!(e.getCaught() instanceof Item item)) return;
 

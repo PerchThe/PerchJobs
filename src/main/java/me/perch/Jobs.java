@@ -133,6 +133,9 @@ public class Jobs extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (economyUtil != null) {
+            economyUtil.flushAll();
+        }
         if (jobManager != null) {
             jobManager.shutdown();
         }
@@ -155,15 +158,20 @@ public class Jobs extends JavaPlugin {
 
     private void initDatabase() {
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:sqlite:" + new File(getDataFolder(), "jobs.db").getAbsolutePath());
+        config.setJdbcUrl("jdbc:sqlite:" + new File(getDataFolder(), "jobs.db").getAbsolutePath() + "?busy_timeout=5000");
         config.setDriverClassName("org.sqlite.JDBC");
         config.setMaximumPoolSize(2);
-        config.setConnectionInitSql("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;");
+        // Single statement in connectionInitSql so SQLite executes busy_timeout on every connection
+        config.setConnectionInitSql("PRAGMA busy_timeout=5000");
 
         this.dataSource = new HikariDataSource(config);
 
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
+
+            stmt.execute("PRAGMA journal_mode=WAL");
+            stmt.execute("PRAGMA synchronous=NORMAL");
+            stmt.execute("PRAGMA busy_timeout=5000");
 
             stmt.execute("CREATE TABLE IF NOT EXISTS job_data (" +
                     "uuid VARCHAR(36) PRIMARY KEY, " +
