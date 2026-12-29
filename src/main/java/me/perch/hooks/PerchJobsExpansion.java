@@ -223,6 +223,20 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             return actions < 0 ? "Max Level!" : fmtCommas(actions) + " " + actionUnitCapitalized(job, actions);
         }
 
+        if (p.startsWith("max_percent_")) {
+            String job = p.substring("max_percent_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0.0";
+            int level = profile.getLevel(job);
+            int maxLevel = config.getMaxLevel();
+            if (level >= maxLevel) return fmt1(100.0);
+            long totalNeeded = config.getCumulativeXpBeforeLevel(maxLevel);
+            if (totalNeeded <= 0) return fmt1(100.0);
+            double currentTotal = config.getCumulativeXpBeforeLevel(level) + profile.getXp(job);
+            double pct = Math.clamp((currentTotal / totalNeeded) * 100.0, 0.0, 100.0);
+            return fmt1(pct);
+        }
+
         if (p.startsWith("max_actions_")) {
             String job = p.substring("max_actions_".length());
             var config = plugin.getJobConfigManager().getJob(job);
