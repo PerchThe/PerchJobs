@@ -2,10 +2,12 @@ package me.perch.hooks;
 
 import me.perch.Jobs;
 import me.perch.data.JobProfile;
+import me.perch.manager.JobConfigManager;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
+import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
@@ -46,6 +48,43 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
     private String fmt2(double v) {
         if (Double.isNaN(v) || Double.isInfinite(v)) return "0.00";
         return String.format(Locale.US, "%.2f", v);
+    }
+
+    private String fmtCommas(long v) {
+        return NumberFormat.getIntegerInstance(Locale.US).format(Math.max(0L, v));
+    }
+
+    private String actionUnit(String jobId, long count) {
+        String id = jobId == null ? "" : jobId.toLowerCase(Locale.ROOT);
+        return switch (id) {
+            case "builder", "miner" -> count == 1 ? "block" : "blocks";
+            case "farmer" -> count == 1 ? "crop" : "crops";
+            case "lumberjack" -> count == 1 ? "log" : "logs";
+            case "fisherman" -> "fish";
+            default -> count == 1 ? "action" : "actions";
+        };
+    }
+
+    private long getActionsToNextLevel(JobProfile profile, JobConfigManager.JobConfig config, String job) {
+        int level = profile.getLevel(job);
+        long req = config.getRequiredXp(level);
+        if (req <= 0) return -1L; // Max level
+        double xpPerAction = config.getXpPerAction();
+        if (xpPerAction <= 0.0) return 0L;
+        double remainingXp = Math.max(0.0, req - profile.getXp(job));
+        return (long) Math.ceil(remainingXp / xpPerAction);
+    }
+
+    private long getActionsToMaxLevel(JobProfile profile, JobConfigManager.JobConfig config, String job) {
+        int level = profile.getLevel(job);
+        int maxLevel = config.getMaxLevel();
+        if (level >= maxLevel) return -1L; // Max level
+        double xpPerAction = config.getXpPerAction();
+        if (xpPerAction <= 0.0) return 0L;
+        long totalNeeded = config.getCumulativeXpBeforeLevel(maxLevel);
+        double currentTotal = config.getCumulativeXpBeforeLevel(level) + profile.getXp(job);
+        double remainingXp = Math.max(0.0, totalNeeded - currentTotal);
+        return (long) Math.ceil(remainingXp / xpPerAction);
     }
 
     @Override
@@ -126,6 +165,71 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
         }
 
         if (profile == null) return "";
+
+        // Active / most recently worked job placeholders (for EvergreenScoreboard module)
+        if (p.startsWith("active_")) {
+            String activeJob = plugin.getJobManager().getActiveJob(player.getUniqueId());
+            if (activeJob == null) {
+                return switch (p) {
+                    case "active_name", "active_job" -> "None";
+                    case "active_next" -> "Join /jobs";
+                    case "active_level" -> "0";
+                    case "active_percent" -> "0";
+                    default -> "";
+                };
+            }
+            var cfg = plugin.getJobConfigManager().getJob(activeJob);
+            if (cfg == null) return "";
+            int level = profile.getLevel(activeJob);
+            long req = cfg.getRequiredXp(level);
+            long nextActions = getActionsToNextLevel(profile, cfg, activeJob);
+            double pct = (req <= 0) ? 100.0 : Math.clamp((profile.getXp(activeJob) / req) * 100.0, 0.0, 100.0);
+
+            return switch (p) {
+                case "active_name" -> cfg.getDisplayName();
+                case "active_level" -> String.valueOf(level);
+                case "active_percent" -> fmt0(pct);
+                case "active_job" -> req <= 0
+                        ? cfg.getDisplayName() + " Lv." + level + " (MAX)"
+                        : cfg.getDisplayName() + " Lv." + level + " (" + fmt0(pct) + "%)";
+                case "active_next" -> nextActions < 0
+                        ? "Max Level!"
+                        : fmtCommas(nextActions) + " " + actionUnit(activeJob, nextActions);
+                default -> null;
+            };
+        }
+
+        if (p.startsWith("next_actions_")) {
+            String job = p.substring("next_actions_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0";
+            long actions = getActionsToNextLevel(profile, config, job);
+            return actions < 0 ? "Max Level!" : fmtCommas(actions) + " " + actionUnit(job, actions);
+        }
+
+        if (p.startsWith("max_actions_")) {
+            String job = p.substring("max_actions_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0";
+            long actions = getActionsToMaxLevel(profile, config, job);
+            return actions < 0 ? "Max Level!" : fmtCommas(actions) + " " + actionUnit(job, actions);
+        }
+
+        if (p.startsWith("actions_next_")) {
+            String job = p.substring("actions_next_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0";
+            long actions = getActionsToNextLevel(profile, config, job);
+            return actions < 0 ? "0" : fmtCommas(actions);
+        }
+
+        if (p.startsWith("actions_max_")) {
+            String job = p.substring("actions_max_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0";
+            long actions = getActionsToMaxLevel(profile, config, job);
+            return actions < 0 ? "0" : fmtCommas(actions);
+        }
 
         if (p.startsWith("bonus_income_")) {
             String job = p.substring("bonus_income_".length());

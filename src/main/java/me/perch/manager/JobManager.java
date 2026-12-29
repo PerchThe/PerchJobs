@@ -42,6 +42,7 @@ public class JobManager implements Listener {
     private final Set<UUID> onlineUuids = ConcurrentHashMap.newKeySet();
     private final Map<UUID, CompletableFuture<Void>> pendingIo = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, StrictRateLimiter>> rateLimiters = new ConcurrentHashMap<>();
+    private final Map<UUID, String> lastActiveJob = new ConcurrentHashMap<>();
     private final PlacedBlockTracker placedBlockTracker;
     private final PlacedBlockTracker builderCooldownTracker = new PlacedBlockTracker(3000L);
 
@@ -109,6 +110,7 @@ public class JobManager implements Listener {
         JobProfile profile = activeProfiles.remove(uuid);
         if (profile != null && profile.isDirty()) saveProfileAsync(uuid, profile);
         rateLimiters.remove(uuid);
+        lastActiveJob.remove(uuid);
     }
 
     public void saveAllDirty() {
@@ -211,6 +213,23 @@ public class JobManager implements Listener {
 
     public JobProfile getProfile(UUID uuid) {
         return activeProfiles.get(uuid);
+    }
+
+    public String getActiveJob(UUID uuid) {
+        JobProfile profile = activeProfiles.get(uuid);
+        if (profile == null) return null;
+
+        String recent = lastActiveJob.get(uuid);
+        if (recent != null && profile.isJoined(recent) && plugin.getJobConfigManager().getJob(recent) != null) {
+            return recent;
+        }
+
+        List<String> sortedIds = new ArrayList<>(plugin.getJobConfigManager().getAllJobIds());
+        java.util.Collections.sort(sortedIds);
+        for (String jobId : sortedIds) {
+            if (profile.isJoined(jobId)) return jobId;
+        }
+        return null;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -435,6 +454,7 @@ public class JobManager implements Listener {
         if (!cfg.isValidBlock(mat)) return;
 
         plugin.getDebugManager().recordSuccess(uuid, jobId, amount);
+        lastActiveJob.put(uuid, jobId);
 
         double moneyToPay;
         boolean leveled;
