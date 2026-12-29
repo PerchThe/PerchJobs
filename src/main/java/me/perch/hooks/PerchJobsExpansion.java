@@ -215,6 +215,14 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             return actions < 0 ? "Max Level!" : fmtCommas(actions) + " " + actionUnit(job, actions);
         }
 
+        if (p.startsWith("next_")) {
+            String job = p.substring("next_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "0";
+            long actions = getActionsToNextLevel(profile, config, job);
+            return actions < 0 ? "Max Level!" : fmtCommas(actions) + " " + actionUnitCapitalized(job, actions);
+        }
+
         if (p.startsWith("max_actions_")) {
             String job = p.substring("max_actions_".length());
             var config = plugin.getJobConfigManager().getJob(job);
@@ -260,6 +268,17 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             if (config == null) return "0.00";
             int level = profile.getLevel(job);
             return fmt2(config.getIncome(level) * profile.getTenureMultiplier(job));
+        }
+
+        if (p.startsWith("level_str_")) {
+            String job = p.substring("level_str_".length());
+            var config = plugin.getJobConfigManager().getJob(job);
+            if (config == null) return "None";
+            int level = profile.getLevel(job);
+            long req = config.getRequiredXp(level);
+            if (req <= 0) return "Level " + level + " (MAX)";
+            double pct = Math.clamp((profile.getXp(job) / req) * 100.0, 0.0, 100.0);
+            return "Level " + level + " (" + fmt0(pct) + "%)";
         }
 
         if (p.startsWith("level_")) {
