@@ -65,6 +65,10 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
         };
     }
 
+    private String actionUnitCapitalized(String jobId, long count) {
+        return capitalize(actionUnit(jobId, count));
+    }
+
     private long getActionsToNextLevel(JobProfile profile, JobConfigManager.JobConfig config, String job) {
         int level = profile.getLevel(job);
         long req = config.getRequiredXp(level);
@@ -171,7 +175,8 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
             String activeJob = plugin.getJobManager().getActiveJob(player.getUniqueId());
             if (activeJob == null) {
                 return switch (p) {
-                    case "active_name", "active_job" -> "None";
+                    case "active_name" -> "Job";
+                    case "active_job", "active_level_str" -> "None";
                     case "active_next" -> "Join /jobs";
                     case "active_level" -> "0";
                     case "active_percent" -> "0";
@@ -189,12 +194,15 @@ public class PerchJobsExpansion extends PlaceholderExpansion {
                 case "active_name" -> cfg.getDisplayName();
                 case "active_level" -> String.valueOf(level);
                 case "active_percent" -> fmt0(pct);
+                case "active_level_str" -> req <= 0
+                        ? "Level " + level + " (MAX)"
+                        : "Level " + level + " (" + fmt0(pct) + "%)";
                 case "active_job" -> req <= 0
                         ? cfg.getDisplayName() + " Lv." + level + " (MAX)"
                         : cfg.getDisplayName() + " Lv." + level + " (" + fmt0(pct) + "%)";
                 case "active_next" -> nextActions < 0
                         ? "Max Level!"
-                        : fmtCommas(nextActions) + " " + actionUnit(activeJob, nextActions);
+                        : fmtCommas(nextActions) + " " + actionUnitCapitalized(activeJob, nextActions);
                 default -> null;
             };
         }
