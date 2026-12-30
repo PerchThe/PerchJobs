@@ -502,6 +502,15 @@ public class JobManager implements Listener {
                     net.kyori.adventure.text.Component comp = plugin.getMessageUtil().parse(msg)
                             .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(plugin.getMessageUtil().parse(hoverStr)));
                     p.sendMessage(comp);
+                    if (finalNewLevel >= cfg.getMaxLevel()) {
+                        try {
+                            org.bukkit.plugin.Plugin extras = Bukkit.getPluginManager().getPlugin("PerchExtras");
+                            if (extras != null && extras.isEnabled()) {
+                                Class<?> cls = Class.forName("com.olziedev.celebrations.MilestoneCelebrationModule", true, extras.getClass().getClassLoader());
+                                cls.getMethod("triggerFor", Player.class).invoke(null, p);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 }
             }
         });
