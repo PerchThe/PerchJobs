@@ -4,10 +4,10 @@ command:
   reload-success: "&aConfiguration reloaded!"
   unknown-command: "&cUnknown command. Type /jobs for help."
   usage:
-    - "&#FEC300PerchJobs Help"
-    - " &8• &e/jobs join <job> &8- &fJoin a job"
-    - " &8• &e/jobs leave <job> &8- &f>Leave a job"
-    - " &8• &e/jobs info &8- &fYour stats"
+    - "&#48ab76Evergreen Jobs Help"
+    - " &8• &#7db597/jobs join <job> &8- &fJoin a job"
+    - " &8• &#7db597/jobs leave <job> &8- &fLeave a job"
+    - " &8• &#7db597/jobs info &8- &fYour stats"
 
 jobs:
   join-success: ""
@@ -17,5 +17,5 @@ jobs:
   invalid-job: "&cUnknown job."
   limit-reached: ""
 
-level-up: "&8» &e&lLEVEL UP! &fYou are now a &eLv. %level% %job%!"
+level-up: "&8» &#48ab76&lLEVEL UP! &fYou are now a &#7db597Lv. %level% %job%&f!"
 profile-loading: "&cLoading profile..."
